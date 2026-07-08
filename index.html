@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>FF風 激闘10連戦（回数制魔法版）</title>
+    <style>
+        body { background: #111; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; font-family: monospace; user-select: none; }
+        .win { background: linear-gradient(#000088, #000033); border: 4px solid #fff; border-radius: 8px; box-shadow: inset 0 0 15px #000; padding: 15px; }
+        #screen { width: 750px; height: 420px; background: #1a1a3a; position: relative; border: 4px solid #fff; border-radius: 8px; overflow: hidden; }
+        #enemy { font-size: 150px; position: absolute; bottom: 60px; left: 60px; transition: 0.1s, opacity 0.5s; }
+        #knight { font-size: 110px; position: absolute; bottom: 60px; right: 80px; transition: 0.2s; }
+        .pop { position: absolute; font-size: 50px; font-weight: bold; text-shadow: 3px 3px #000; opacity: 0; transition: 0.3s; z-index: 10; }
+        #fx { font-size: 120px; position: absolute; opacity: 0; transition: 0.3s; z-index: 5; }
+        #msg { position: absolute; top: 20px; left: 0; width: 100%; text-align: center; font-size: 26px; font-weight: bold; text-shadow: 2px 2px #000; color: #ffcc00; }
+        #ui { width: 750px; height: 150px; margin-top: 10px; display: grid; grid-template-columns: 1.4fr 1.4fr; gap: 10px; }
+        #cmd-list { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
+        button { background: none; color: #fff; border: none; font-size: 19px; text-align: left; cursor: pointer; width: 100%; padding: 2px 0; }
+        button:hover::before { content: "▶ "; }
+        button:disabled { color: #555; cursor: not-allowed; }:disabled:hover::before { content: ""; }
+        .bar { width: 180px; height: 16px; background: #333; border: 2px solid #fff; display: inline-block; vertical-align: middle; }
+        .hp { height: 100%; background: #00ff00; transition: 0.3s; }
+        @keyframes shake { 0%,100%{transform:translate(0,0);} 20%,60%{transform:translate(-10px,6px);} 40%,80%{transform:translate(10px,-6px);} }
+    </style>
+</head>
+<body>
+
+<div id="screen">
+    <div id="msg"></div><div id="enemy"></div><div id="knight"></div><div id="fx"></div>
+    <div id="pop-e" class="pop" style="left:120px; bottom:240px; color:#ff0;">0</div>
+    <div id="pop-p" class="pop" style="right:120px; bottom:240px; color:#f55;">0</div>
+</div>
+
+<div id="ui">
+    <div class="win">
+        <div id="cmd-list">
+            <button onclick="action('atk')">たたかう</button>
+            <button id="btn-mg1" onclick="action('mg1')"></button>
+            <button id="btn-mg2" onclick="action('mg2')"></button>
+            <button onclick="action('heal')">アイテム:ポーション</button>
+        </div>
+    </div>
+    <div class="win" style="font-size: 19px; line-height: 1.5;">
+        <div><span id="p-name"></span> HP: <span id="p-hp"></span> / <span id="p-max"></span></div>
+        <div><div class="bar"><div id="p-bar" class="hp"></div></div></div>
+        <div style="color:#ff7777; margin-top:5px;"><span id="e-name"></span> HP: <span id="e-hp"></span></div>
+        <div><div class="bar"><div id="e-bar" class="hp" style="background:#ff0000"></div></div></div>
+    </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id), rnd = (min, max) => Math.floor(Math.random() * (max - min)) + min;
+
+const E = [
+    [],
+    ["ウルフ","🐺",800,50,90,"🐾"], ["ゴーレム","🗿",2000,120,200,"🪨"], ["大悪魔","😈",5000,250,350,"🔱"], ["邪眼王","👁️",10000,400,600,"👁️‍🗨️"], ["下級竜","🦖",20000,600,900,"🦖"],
+    ["地獄の番犬","🐕‍🦺",66666,3500,4500,"☠️"], ["デス・スパイダー","🕷️",120000,5000,7000,"🕸️"], ["不死の骸骨王","💀",250000,8000,11000,"🪓"], ["機神ヘカトンケイル","🤖",500000,12000,16000,"🚀"], ["神竜バハムート","🐉",999999,22000,29000,"🔥"]
+];
+
+// 剣士たちの進化設定
+const P = [
+    [],
+    ["見習い剣士","🧑‍🌾",500,150,250,"魔法:プチファイア","🔥",300,400,"未開放"],
+    ["鉄の剣士","💂",1200,400,600,"魔法:ファイア","💥",800,1200,"未開放"],
+    ["魔導騎士","🧙",2800,800,1200,"魔法:コメット","☄️",2200,2800,"未開放"],
+    ["重装甲の騎士","🛡️",6500,2000,2800,"魔法:フレア","☀️",4500,5500,"奥義:真一文字斬り","🔪",6500,8000],
+    ["聖騎士王","🤴",12000,4000,5500,"白魔法:ホーリー","✨",8500,11000,"奥義:次元断","⚔️",12000,15000],
+    ["神話の剣聖","👑",25000,8000,11000,"禁忌魔法:メテオ","☄️",18000,24000,"奥義:天魔滅殺斬","💫",25000,32000],
+    ["時空の守護者","🕴️",45000,15000,20000,"時空魔法:グラビガ","🌀",35000,45000,"奥義:クロノドライブ","⚔️",50000,65000],
+    ["鳳凰の化身","🦚",80000,30000,40000,"神火魔法:ブラスト","🌋",65000,85000,"神技:鳳凰斬","🦅",99999,130000],
+    ["暗黒騎士神","🤖",150000,60000,80000,"深淵魔法:ヴォイド","⬛",130000,170000,"終ノ型:九死一生斬","⚡",200000,260000],
+    ["究極の光の勇者","👼",250000,100000,130000,"究極魔法:アルテマ","🌌",250000,350000,"最終奥義:ラストレター","⚡",400000,550000]
+];
+
+let stg = 1, pHp, pMax, eHp, eMax, turn = true, p, e;
+let mg1Uses = 2, mg2Uses = 2; // 使用回数をそれぞれ2回に制限
+
+function initBattle() {
+    p = P[stg]; e = E[stg]; pMax = pHp = p[2]; eMax = eHp = e[2]; turn = true;
+    mg1Uses = 2; mg2Uses = 2; // ステージごとに回数が全回復
+    $('knight').innerText = p[1]; $('knight').style.opacity = $('enemy').style.opacity = "1";
+    $('enemy').innerText = e[1]; $('msg').innerText = `STAGE ${stg}: ${stg > 5 ? '❌超難関・' : ''}${e[0]}`;
+    updateUI();
+}
+
+function action(type) {
+    if (!turn || pHp <= 0 || eHp <= 0) return;
+    
+    if (type === 'mg1' && mg1Uses <= 0) return;
+    if (type === 'mg2' && (p[9] === "未開放" || mg2Uses <= 0)) return;
+
+    turn = false;
+
+    if (type === 'atk') {
+        $('knight').style.right = '450px';
+        setTimeout(() => {
+            hit('e', rnd(p[3], p[4]), '💥', 'shake 0.15s 2', 120, 150);
+            setTimeout(() => { $('knight').style.right = '80px'; checkDeath(); }, 200);
+        }, 200);
+    } else if (type === 'mg1') {
+        mg1Uses--;
+        hit('e', rnd(p[7], p[8]), p[6], 'shake 0.3s 2', 120, 150);
+        setTimeout(checkDeath, 600);
+    } else if (type === 'mg2') {
+        mg2Uses--;
+        hit('e', rnd(p[11], p[12]), p[10], 'shake 0.5s 3', 120, 150, '#ffcc00');
+        setTimeout(checkDeath, 800);
+    } else if (type === 'heal') {
+        pHp = Math.min(pMax, pHp + Math.floor(pMax * 0.6));
+        hit('p', Math.floor(pMax * 0.6), '✨', '', 480, 100, '#0f0');
+        setTimeout(enemyTurn, 600);
+    }
+}
+
+function hit(t, d, em, an, l, b, c='#ff0') {
+    const isE = t === 'e';
+    if (isE) { eHp = Math.max(0, eHp - d); $('enemy').style.animation = an; } 
+    else { if (em !== '✨') pHp = Math.max(0, pHp - d); $('screen').style.animation = an; }
+    const pop = $(isE ? 'pop-e' : 'pop-p'); pop.innerText = d; pop.style.color = c; pop.style.opacity = 1;
+    $('fx').innerText = em; $('fx').style.left = l + 'px'; $('fx').style.bottom = b + 'px'; $('fx').style.opacity = 1;
+    setTimeout(() => { $('pop-e').style.opacity = $('pop-p').style.opacity = $('fx').style.opacity = 0; $('enemy').style.animation = $('screen').style.animation = ''; updateUI(); }, 400);
+}
+
+function checkDeath() {
+    if (eHp <= 0) {
+        hit('e', '', '✨', '', 120, 150); $('enemy').style.opacity = "0";
+        setTimeout(() => {
+            if (stg < 10) { stg++; $('msg').innerText = `STAGE突破！新たなクラスへ進化！`; setTimeout(initBattle, 1200); } 
+            else { $('msg').innerText = "🎉 祝・完全制覇！光の伝説となった！"; }
+        }, 800);
+    } else enemyTurn();
+}
+
+function enemyTurn() {
+    if (eHp <= 0 || pHp <= 0) return;
+    setTimeout(() => {
+        hit('p', rnd(e[3], e[4]), e[5], 'shake 0.2s 2', 450, 100, '#f55');
+        setTimeout(() => { turn = true; if(pHp <= 0) { $('knight').innerText = '🪦'; $('msg').innerText = `ステージ ${stg} で敗北... (リロードで再挑戦)`; } }, 400);
+    }, 400);
+}
+
+function updateUI() {
+    $('p-name').innerText = p[0]; $('p-hp').innerText = pHp; $('p-max').innerText = pMax; $('p-bar').style.width = (pHp / pMax * 100) + '%';
+    $('e-name').innerText = e[0]; $('e-hp').innerText = eHp; $('e-bar').style.width = (eHp / e[2] * 100) + '%';
+
+    // ボタンテキストの動的更新と残り回数の表示
+    $('btn-mg1').innerText = `${p[5]} [残り:${mg1Uses}回]`;
+    $('btn-mg1').disabled = mg1Uses <= 0;
+
+    if (p[9] !== "未開放") {
+        $('btn-mg2').innerText = `${p[9]} [残り:${mg2Uses}回]`;
+        $('btn-mg2').disabled = mg2Uses <= 0;
+    } else {
+        $('btn-mg2').innerText = "未開放";
+        $('btn-mg2').disabled = true;
+    }
+}
+
+initBattle();
+</script>
+
+</body>
+</html>
+
